@@ -27,6 +27,9 @@ from .routers import basedata as basedata_router
 from .routers import board as board_router
 from .routers import exports as exports_router
 from .routers import plans as plans_router
+from .routers import syllabuses as syllabuses_router
+from .routers import templates as templates_router
+from .routers import tenants as tenants_router
 from .rules import copy_rule_set, describe_rules, sync_rule_set
 from .schedule import describe_marks
 from .settings import ALLOWED_ORIGINS, require_safe_cors
@@ -71,6 +74,9 @@ app.include_router(basedata_router.router)
 app.include_router(board_router.router)
 app.include_router(exports_router.router)
 app.include_router(plans_router.router)
+app.include_router(tenants_router.router)
+app.include_router(templates_router.router)
+app.include_router(syllabuses_router.router)
 
 
 @app.exception_handler(PermissionDenied)

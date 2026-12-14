@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from .enums import Category, IssueLevel, IssueTab, MaterialKind, Nature, PlanStatus, Role
+from .enums import Category, EduLevel, IssueLevel, IssueTab, MaterialKind, Nature, PlanStatus, Role, SyllabusStatus
 
 
 def _enum(py_enum: type) -> Enum:
@@ -563,5 +563,139 @@ class PlanAnnotation(Base):
     resolved_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     plan: Mapped[Plan] = relationship(back_populates="annotations")
+
+
+# --------------------------------------------------------------------------
+# 通用平台拓展：多租户、模板编排、课程大纲与 OBE 达成度评价
+# --------------------------------------------------------------------------
+
+
+class Tenant(Base):
+    """多租户（高校/机构主体）。"""
+
+    __tablename__ = "tenant"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    edu_level: Mapped[EduLevel] = mapped_column(_enum(EduLevel), nullable=False, default=EduLevel.VOCATIONAL)
+    domain: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    logo_url: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class PlanTemplate(Base):
+    """培养方案编排模板（预设本科、高职、职业本科、中职，支持自由定制）。"""
+
+    __tablename__ = "plan_template"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenant.id"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    edu_level: Mapped[EduLevel] = mapped_column(_enum(EduLevel), nullable=False, default=EduLevel.VOCATIONAL)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    sections: Mapped[list["TemplateSection"]] = relationship(
+        back_populates="template", cascade="all, delete-orphan", order_by="TemplateSection.order_index"
+    )
+
+
+class TemplateSection(Base):
+    """模板章节定义项。"""
+
+    __tablename__ = "template_section"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    template_id: Mapped[int] = mapped_column(ForeignKey("plan_template.id"), nullable=False, index=True)
+    section_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    section_type: Mapped[str] = mapped_column(String(32), nullable=False, default="rich_text")
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    placeholder_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+    template: Mapped[PlanTemplate] = relationship(back_populates="sections")
+
+
+class CourseSyllabus(Base):
+    """课程教学大纲 (Syllabus)。"""
+
+    __tablename__ = "course_syllabus"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plan.id"), nullable=False, index=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("course.id"), nullable=True)
+    course_code: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    course_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    credits: Mapped[float] = mapped_column(Float, nullable=False, default=2.0)
+    total_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=32)
+    theory_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=16)
+    practice_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=16)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
+    author_name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    status: Mapped[SyllabusStatus] = mapped_column(
+        _enum(SyllabusStatus), nullable=False, default=SyllabusStatus.DRAFT
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    introduction: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    prerequisites: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    textbooks: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    teaching_methods: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    assessment_weights: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=lambda: {"regular": 0.3, "practice": 0.2, "final": 0.5}
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    objectives: Mapped[list["SyllabusObjective"]] = relationship(
+        back_populates="syllabus", cascade="all, delete-orphan", order_by="SyllabusObjective.id"
+    )
+
+
+class SyllabusObjective(Base):
+    """课程目标 (Course Outcome, CO)，对应毕业要求与能力链指标点。"""
+
+    __tablename__ = "syllabus_objective"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    syllabus_id: Mapped[int] = mapped_column(ForeignKey("course_syllabus.id"), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(20), nullable=False)  # CO1, CO2, ...
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    bloom_level: Mapped[str] = mapped_column(String(32), nullable=False, default="apply")
+    graduation_indicator: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    target_attainment: Mapped[float] = mapped_column(Float, nullable=False, default=0.68)
+
+    syllabus: Mapped[CourseSyllabus] = relationship(back_populates="objectives")
+    attainments: Mapped[list["ObjectiveAttainment"]] = relationship(
+        back_populates="objective", cascade="all, delete-orphan"
+    )
+
+
+class ObjectiveAttainment(Base):
+    """OBE 课程目标达成度评价记录。"""
+
+    __tablename__ = "objective_attainment"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    objective_id: Mapped[int] = mapped_column(ForeignKey("syllabus_objective.id"), nullable=False, index=True)
+    semester: Mapped[str] = mapped_column(String(32), nullable=False, default="2025-2026-1")
+    class_name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    student_count: Mapped[int] = mapped_column(Integer, nullable=False, default=40)
+    regular_score_avg: Mapped[float] = mapped_column(Float, nullable=False, default=80.0)
+    practice_score_avg: Mapped[float] = mapped_column(Float, nullable=False, default=82.0)
+    exam_score_avg: Mapped[float] = mapped_column(Float, nullable=False, default=75.0)
+    calculated_attainment: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    analysis: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    improvements: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    objective: Mapped[SyllabusObjective] = relationship(back_populates="attainments")
+
 
 

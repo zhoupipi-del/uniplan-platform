@@ -54,6 +54,23 @@ class IssueTab(str, enum.Enum):
     FILES = "files"
 
 
+class EduLevel(str, enum.Enum):
+    """院校办学层次。"""
+
+    UNDERGRADUATE = "undergraduate"  # 普通本科
+    VOCATIONAL = "vocational"  # 高职专科
+    VOCATIONAL_UNDERGRAD = "vocational_undergrad"  # 职业本科
+    SECONDARY = "secondary"  # 中等职业教育
+
+
+class SyllabusStatus(str, enum.Enum):
+    """课程大纲状态。"""
+
+    DRAFT = "draft"
+    SUBMITTED = "submitted"
+    APPROVED = "approved"
+
+
 #: 类别在附表中的固定顺序
 CATEGORY_ORDER: tuple[Category, ...] = (
     Category.PUBLIC,

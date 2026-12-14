@@ -235,7 +235,37 @@ server {
 # 检查后端服务健康状态
 curl -f http://127.0.0.1:8000/api/meta/school
 
-# 执行全量回归单元测试套件
+# 执行全量回归单元测试套件（含三大阶段通用平台测试）
 cd backend/rencai-plan-api
 pytest -q
 ```
+
+---
+
+## 六、通用平台深度模块与 API 规范指南
+
+### 1. 多租户高校管理 (`/api/tenants`)
+- `GET /api/tenants`: 获取所有院校租户列表。
+- `POST /api/tenants`: 创建新院校主体，并根据其办学层次自动初始化四大官方基线模板。
+- `GET /api/tenants/current`: 获取当前/默认系统院校配置。
+- `GET /api/tenants/{tenant_id}/templates`: 获取指定院校关联的模板列表。
+
+### 2. 低代码模板工作室与规则公式沙箱 (`/api/templates`)
+- `GET /api/templates`: 查询方案编排模板列表。
+- `POST /api/templates`: 新建自定义模板。
+- `POST /api/templates/{id}/clone?name=xxx`: 克隆现有模板为新模板。
+- `POST /api/templates/{id}/sections`: 为模板添加新章节（文本、进程表、能力矩阵等）。
+- `PUT /api/templates/sections/{section_id}`: 修改章节配置与占位提示。
+- `DELETE /api/templates/sections/{section_id}`: 删除指定模板章节。
+- `POST /api/templates/{id}/sections/reorder`: 前端拖拽后提交 `section_ids` 数组，系统自动重新排布章节次序。
+- `POST /api/templates/rules/evaluate`: 低代码公式沙箱试算。支持表达式安全校验，如 `practice_hours / total_hours >= 0.50`，严密防范代码注入。
+
+### 3. 课程大纲管理与 OBE 达成度评价闭环 (`/api/syllabuses`)
+- `POST /api/syllabuses/from-plan-course`: 从培养方案课程一键派生大纲草稿，自动生成 CO1-CO3 三维课程目标。
+- `GET /api/syllabuses/plan/{plan_id}`: 查询培养方案关联的所有课程教学大纲。
+- `GET /api/syllabuses/{id}`: 获取教学大纲详情（包含考核权重分配与课程目标列表）。
+- `PUT /api/syllabuses/{id}`: 修改教学大纲内容、平时/实验/期末考核权重比例或提交审核。
+- `POST /api/syllabuses/{id}/objectives`: 为大纲添加新的课程目标 (CO)，绑定毕业要求指标点与目标达成阈值。
+- `POST /api/syllabuses/objectives/{objective_id}/attainments`: 录入教学班平时考核均分、实验实操均分、期末考试均分，系统自动根据考核权重公式计算达成度。
+- `GET /api/syllabuses/{id}/obe-summary`: 输出整门课程大纲的 OBE 综合达成度评价报告，包含各项 CO 的实际达成度与达标判断，形成持续改进闭环。
+

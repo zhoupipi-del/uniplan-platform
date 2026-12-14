@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from .enums import Category, IssueLevel, MaterialKind, Nature, PlanStatus, Role
+from .enums import Category, EduLevel, IssueLevel, MaterialKind, Nature, PlanStatus, Role, SyllabusStatus
 
 # --------------------------------------------------------------------------
 # 登录
@@ -409,6 +409,227 @@ class AiAssistOut(BaseModel):
     field: str
     content: str
     suggestions: list[str] = []
+
+
+# --------------------------------------------------------------------------
+# 通用平台拓展：多租户、模板编排、规则公式与大纲/OBE
+# --------------------------------------------------------------------------
+
+
+class TenantOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    edu_level: EduLevel
+    domain: str
+    logo_url: str
+    settings: dict[str, Any]
+    is_active: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TenantCreateIn(BaseModel):
+    code: str = Field(min_length=2, max_length=64)
+    name: str = Field(min_length=2, max_length=120)
+    edu_level: EduLevel = EduLevel.VOCATIONAL
+    domain: str = ""
+    logo_url: str = ""
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class TenantUpdateIn(BaseModel):
+    name: str | None = None
+    edu_level: EduLevel | None = None
+    domain: str | None = None
+    logo_url: str | None = None
+    settings: dict[str, Any] | None = None
+    is_active: bool | None = None
+
+
+class TemplateSectionOut(BaseModel):
+    id: int
+    template_id: int
+    section_code: str
+    title: str
+    section_type: str
+    order_index: int
+    is_required: bool
+    placeholder_text: str
+    config: dict[str, Any]
+
+    model_config = {"from_attributes": True}
+
+
+class TemplateSectionCreateIn(BaseModel):
+    section_code: str
+    title: str
+    section_type: str = "rich_text"
+    order_index: int = 0
+    is_required: bool = True
+    placeholder_text: str = ""
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class TemplateSectionUpdateIn(BaseModel):
+    title: str | None = None
+    section_type: str | None = None
+    is_required: bool | None = None
+    placeholder_text: str | None = None
+    config: dict[str, Any] | None = None
+
+
+class TemplateSectionReorderIn(BaseModel):
+    section_ids: list[int] = Field(description="新顺序排列的章节ID列表")
+
+
+class PlanTemplateOut(BaseModel):
+    id: int
+    tenant_id: int | None
+    name: str
+    edu_level: EduLevel
+    is_default: bool
+    description: str
+    created_at: datetime
+    sections: list[TemplateSectionOut] = Field(default_factory=list)
+
+    model_config = {"from_attributes": True}
+
+
+class PlanTemplateCreateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    edu_level: EduLevel = EduLevel.VOCATIONAL
+    is_default: bool = False
+    description: str = ""
+
+
+class FormulaRuleEvalIn(BaseModel):
+    formula: str = Field(description="Python安全表达式，如 practice_hours / total_hours >= 0.50")
+    context: dict[str, Any] = Field(description="变量上下文字典")
+
+
+class FormulaRuleEvalOut(BaseModel):
+    valid: bool
+    result: Any
+    passed: bool
+    error: str | None = None
+
+
+class ObjectiveAttainmentOut(BaseModel):
+    id: int
+    objective_id: int
+    semester: str
+    class_name: str
+    student_count: int
+    regular_score_avg: float
+    practice_score_avg: float
+    exam_score_avg: float
+    calculated_attainment: float
+    analysis: str
+    improvements: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ObjectiveAttainmentIn(BaseModel):
+    semester: str = "2025-2026-1"
+    class_name: str = ""
+    student_count: int = Field(default=40, ge=1)
+    regular_score_avg: float = Field(default=80.0, ge=0, le=100)
+    practice_score_avg: float = Field(default=80.0, ge=0, le=100)
+    exam_score_avg: float = Field(default=80.0, ge=0, le=100)
+    analysis: str = ""
+    improvements: str = ""
+
+
+class SyllabusObjectiveOut(BaseModel):
+    id: int
+    syllabus_id: int
+    code: str
+    title: str
+    content: str
+    bloom_level: str
+    graduation_indicator: str
+    target_attainment: float
+    attainments: list[ObjectiveAttainmentOut] = Field(default_factory=list)
+
+    model_config = {"from_attributes": True}
+
+
+class SyllabusObjectiveIn(BaseModel):
+    code: str = "CO1"
+    title: str
+    content: str
+    bloom_level: str = "apply"
+    graduation_indicator: str = ""
+    target_attainment: float = Field(default=0.68, ge=0.0, le=1.0)
+
+
+class CourseSyllabusOut(BaseModel):
+    id: int
+    plan_id: int
+    course_id: int | None
+    course_code: str
+    course_name: str
+    credits: float
+    total_hours: int
+    theory_hours: int
+    practice_hours: int
+    author_id: int | None
+    author_name: str
+    status: SyllabusStatus
+    version: int
+    introduction: str
+    prerequisites: str
+    textbooks: str
+    teaching_methods: str
+    assessment_weights: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+    objectives: list[SyllabusObjectiveOut] = Field(default_factory=list)
+
+    model_config = {"from_attributes": True}
+
+
+class CourseSyllabusCreateIn(BaseModel):
+    plan_id: int
+    course_name: str
+    course_code: str = ""
+    course_id: int | None = None
+    credits: float = 2.0
+    total_hours: int = 32
+    theory_hours: int = 16
+    practice_hours: int = 16
+    introduction: str = ""
+    prerequisites: str = ""
+    textbooks: str = ""
+    teaching_methods: str = ""
+    assessment_weights: dict[str, Any] = Field(default_factory=lambda: {"regular": 0.3, "practice": 0.2, "final": 0.5})
+
+
+class CourseSyllabusUpdateIn(BaseModel):
+    course_name: str | None = None
+    credits: float | None = None
+    total_hours: int | None = None
+    theory_hours: int | None = None
+    practice_hours: int | None = None
+    introduction: str | None = None
+    prerequisites: str | None = None
+    textbooks: str | None = None
+    teaching_methods: str | None = None
+    assessment_weights: dict[str, Any] | None = None
+    status: SyllabusStatus | None = None
+
+
+class ObeAttainmentSummaryOut(BaseModel):
+    syllabus_id: int
+    course_name: str
+    overall_attainment: float
+    target_attainment: float
+    is_attained: bool
+    objective_evaluations: list[dict[str, Any]]
 
 
 PlanDetailOut.model_rebuild()
